@@ -1,0 +1,46 @@
+{
+  "name": "@qrmaster/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "dev": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "lint": "eslint . --ext .ts,.tsx",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "clean": "rimraf .expo .turbo"
+  },
+  "dependencies": {
+    "@expo/vector-icons": "^14.1.0",
+    "@qrmaster/core": "workspace:*",
+    "@qrmaster/qr-engine": "workspace:*",
+    "@qrmaster/types": "workspace:*",
+    "@react-native-async-storage/async-storage": "2.1.2",
+    "expo": "~53.0.22",
+    "expo-camera": "~16.1.11",
+    "expo-clipboard": "~7.1.5",
+    "expo-constants": "~17.1.7",
+    "expo-linking": "~7.1.7",
+    "expo-router": "~5.1.5",
+    "expo-status-bar": "~2.2.3",
+    "query-string": "^7.1.3",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "react-native": "0.79.6",
+    "react-native-safe-area-context": "5.4.0",
+    "react-native-screens": "~4.11.1",
+    "react-native-svg": "15.11.2"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.2",
+    "babel-preset-expo": "~13.2.4",
+    "eslint": "^8.57.1",
+    "eslint-config-expo": "~9.2.0",
+    "rimraf": "^6.0.1",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

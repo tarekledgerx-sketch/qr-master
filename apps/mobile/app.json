@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "QR Master",
+    "slug": "qr-master",
+    "scheme": "qrmaster",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "plugins": [
+      "expo-router",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow QR Master to use your camera to scan QR codes."
+        }
+      ]
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.qrmaster.mobile"
+    },
+    "android": {
+      "package": "com.qrmaster.mobile",
+      "permissions": ["CAMERA"]
+    },
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}
