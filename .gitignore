@@ -43,6 +43,9 @@ pnpm-debug.log*
 Thumbs.db
 desktop.ini
 
+# Supabase CLI local state
+supabase/.temp/
+
 # Mobile native build output
 apps/mobile/android/app/build/
 apps/mobile/ios/Pods/
