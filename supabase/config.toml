@@ -1,0 +1,70 @@
+# Supabase CLI configuration for QR Master.
+# Docs: https://supabase.com/docs/guides/local-development/cli/config
+#
+# Usage:
+#   supabase link --project-ref <your-project-ref>
+#   supabase db push
+#   supabase functions deploy
+#   supabase secrets set --env-file supabase/functions/.env
+
+project_id = "qr-master"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+
+[inbucket]
+enabled = true
+port = 54324
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = ["http://localhost:3000/**", "https://tarekledgerx-sketch.github.io/qr-master/**"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+double_confirm_changes = true
+enable_confirmations = true
+
+# Public endpoints: callers do not have a Supabase user session.
+# Each function performs its own authorization / signature verification.
+[functions.health]
+verify_jwt = false
+
+[functions.r]
+verify_jwt = false
+
+[functions.report-abuse]
+verify_jwt = false
+
+# Stripe cannot send a Supabase JWT; the raw body is verified against
+# STRIPE_WEBHOOK_SECRET instead (fails closed when the secret is missing).
+[functions.stripe-webhook]
+verify_jwt = false
+
+# Authenticated user endpoints: a valid Supabase access token is required.
+[functions.create-checkout]
+verify_jwt = true
+
+[functions.cancel-subscription]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true
