@@ -1,0 +1,91 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Pages deployment needs these permissions. No secrets are printed or bundled:
+# only optional repository *variables* (Settings → Secrets and variables →
+# Actions → Variables) are inlined, and they are all public NEXT_PUBLIC_* values.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build static site
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build web app (static export)
+        run: pnpm --filter @qrmaster/web build
+        env:
+          NEXT_PUBLIC_BASE_PATH: /qr-master
+          NEXT_PUBLIC_SITE_URL: https://tarekledgerx-sketch.github.io/qr-master
+          # Optional backend configuration. When these repository variables are
+          # unset the site still builds and runs in clearly-labelled local mode.
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_SHORT_LINK_BASE: ${{ vars.NEXT_PUBLIC_SHORT_LINK_BASE }}
+          NEXT_PUBLIC_PAYMENTS_ENABLED: ${{ vars.NEXT_PUBLIC_PAYMENTS_ENABLED }}
+
+      - name: Build admin console (static export)
+        run: pnpm --filter @qrmaster/admin build
+        env:
+          NEXT_PUBLIC_BASE_PATH: /qr-master
+          NEXT_PUBLIC_ADMIN_BASE_PATH: /qr-master/admin
+          NEXT_PUBLIC_SITE_URL: https://tarekledgerx-sketch.github.io/qr-master
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+
+      - name: Merge admin console into the web export
+        run: |
+          mkdir -p apps/web/out/admin
+          cp -R apps/admin/out/. apps/web/out/admin/
+          # Ensure Jekyll never strips Next.js's `_next` folders.
+          touch apps/web/out/.nojekyll
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/out
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
