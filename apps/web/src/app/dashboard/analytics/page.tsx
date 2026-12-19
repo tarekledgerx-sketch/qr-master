@@ -17,7 +17,6 @@ import {
   buildScanSeries,
   filterByRange,
   granularityFor,
-  planAllows,
   rangeDays,
   rangeMonths,
   trendPercent,
@@ -66,12 +65,12 @@ function csvCell(value: string | number): string {
 export default function AnalyticsPage() {
   const { t, formatNumber, locale } = useI18n();
   const { toast } = useToast();
-  const { codes, scans, loading, scansLoading, planId } = useDashboard();
+  const { codes, scans, loading, scansLoading, limits } = useDashboard();
 
   const [range, setRange] = React.useState<RangeKey>('30d');
   const [codeFilter, setCodeFilter] = React.useState<string>('all');
 
-  const advanced = planAllows(planId, 'advancedAnalytics');
+  const advanced = limits.advancedAnalytics;
   const dynamicCodes = React.useMemo(() => codes.filter((c) => c.mode === 'dynamic'), [codes]);
   const codeById = React.useMemo(() => new Map(codes.map((c) => [c.id, c])), [codes]);
 

@@ -8,6 +8,7 @@ import {
   FREE_SUBSCRIPTION,
   fetchCodes,
   fetchFolders,
+  fetchPlanLimits,
   fetchScans,
   fetchSubscription,
   type SubscriptionInfo,
@@ -40,6 +41,7 @@ export function DashboardProvider({
   const [folders, setFolders] = React.useState<Folder[]>([]);
   const [scans, setScans] = React.useState<ScanEvent[]>([]);
   const [subscription, setSubscription] = React.useState<SubscriptionInfo>(FREE_SUBSCRIPTION);
+  const [planLimits, setPlanLimits] = React.useState<Record<PlanId, PlanLimits>>(PLAN_LIMITS);
   const [loading, setLoading] = React.useState(true);
   const [scansLoading, setScansLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -71,15 +73,17 @@ export function DashboardProvider({
 
   const refresh = React.useCallback(async () => {
     try {
-      const [nextCodes, nextFolders, sub] = await Promise.all([
+      const [nextCodes, nextFolders, sub, nextLimits] = await Promise.all([
         fetchCodes(user.id),
         fetchFolders(user.id),
         fetchSubscription(user.id),
+        fetchPlanLimits(),
       ]);
       if (!mountedRef.current) return;
       setCodes(nextCodes);
       setFolders(nextFolders);
       setSubscription(sub);
+      if (nextLimits) setPlanLimits(nextLimits);
       setError(null);
       void loadScans(nextCodes);
     } catch (err) {
@@ -102,13 +106,13 @@ export function DashboardProvider({
       scans,
       subscription,
       planId,
-      limits: PLAN_LIMITS[planId] ?? PLAN_LIMITS.free,
+      limits: planLimits[planId] ?? PLAN_LIMITS[planId] ?? PLAN_LIMITS.free,
       loading,
       scansLoading,
       error,
       refresh,
     }),
-    [user, codes, folders, scans, subscription, planId, loading, scansLoading, error, refresh],
+    [user, codes, folders, scans, subscription, planId, planLimits, loading, scansLoading, error, refresh],
   );
 
   return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>;

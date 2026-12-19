@@ -103,6 +103,8 @@ export interface QuotaCheckInput {
   mode: QrMode;
   staticCount: number;
   dynamicCount: number;
+  /** Live limits loaded from plan_configs; falls back to bundled defaults. */
+  limits?: PlanLimits;
 }
 
 export interface QuotaCheckResult {
@@ -113,7 +115,7 @@ export interface QuotaCheckResult {
 }
 
 export function checkQrQuota(input: QuotaCheckInput): QuotaCheckResult {
-  const limits = PLAN_LIMITS[input.planId] ?? PLAN_LIMITS.free;
+  const limits = input.limits ?? PLAN_LIMITS[input.planId] ?? PLAN_LIMITS.free;
   if (input.mode === 'dynamic') {
     return {
       allowed: input.dynamicCount < limits.maxDynamicQr,

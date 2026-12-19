@@ -358,8 +358,30 @@ export const abuseReportSchema = z.object({
 export const planUpdateSchema = z.object({
   planId: z.enum(['free', 'pro', 'business']),
   priceMonthlyUsd: z.number().min(0).max(10_000),
+  priceYearlyUsd: z.number().min(0).max(100_000).optional(),
   maxStaticQr: z.number().int().min(0).max(1_000_000),
   maxDynamicQr: z.number().int().min(0).max(1_000_000),
+  maxScansPerMonth: z.number().int().min(0).max(100_000_000).optional(),
+  maxFolders: z.number().int().min(0).max(100_000).optional(),
+  customLogo: z.boolean().optional(),
+  customFrames: z.boolean().optional(),
+  pdfExport: z.boolean().optional(),
+  advancedAnalytics: z.boolean().optional(),
+  teamMembers: z.number().int().min(1).max(10_000).optional(),
+  apiAccess: z.boolean().optional(),
+  dataRetentionDays: z.number().int().min(1).max(3_650).optional(),
+});
+
+const brandColor = z
+  .string()
+  .trim()
+  .regex(/^#[0-9a-fA-F]{6}$/, 'validation.required');
+
+export const brandingSchema = z.object({
+  primary: brandColor,
+  accent: brandColor,
+  gradientFrom: brandColor,
+  gradientTo: brandColor,
 });
 
 export const suspendUserSchema = z.object({

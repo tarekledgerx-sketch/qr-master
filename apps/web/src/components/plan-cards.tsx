@@ -1,10 +1,12 @@
 'use client';
 
+import * as React from 'react';
 import Link from 'next/link';
 import { Check, Crown, Sparkles, Zap } from 'lucide-react';
 import { PLAN_ORDER, PLANS, type MessageKey } from '@qrmaster/core';
 import type { PlanId } from '@qrmaster/types';
 import { Badge, Button, Card, cn } from '@qrmaster/ui';
+import { fetchPlanPricing, type PlanPricing } from '@/lib/data';
 import { useI18n } from '@/lib/i18n';
 
 const planIcons = { free: Sparkles, pro: Zap, business: Crown } as const;
@@ -21,13 +23,30 @@ export function PlanCards({
   paymentsEnabled?: boolean;
 }) {
   const { t, formatCurrency } = useI18n();
+  const [pricing, setPricing] = React.useState<Partial<Record<PlanId, PlanPricing>>>({});
+  React.useEffect(() => {
+    let active = true;
+    fetchPlanPricing().then(
+      (next) => {
+        if (active && next) setPricing(next);
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       {PLAN_ORDER.map((planId) => {
         const plan = PLANS[planId];
         const Icon = planIcons[planId];
         const isCurrent = currentPlanId === planId;
-        const price = billing === 'yearly' ? plan.priceYearlyUsd : plan.priceMonthlyUsd;
+        const live = pricing[planId];
+        const price =
+          billing === 'yearly'
+            ? (live?.priceYearlyUsd ?? plan.priceYearlyUsd)
+            : (live?.priceMonthlyUsd ?? plan.priceMonthlyUsd);
         const highlighted = Boolean(plan.highlighted) && !compact;
         return (
           <Card
@@ -38,7 +57,7 @@ export function PlanCards({
             )}
           >
             {highlighted ? (
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-brand-500 via-violet-500 to-fuchsia-500" />
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[var(--brand-from)] via-[var(--brand-mid)] to-[var(--brand-to)]" />
             ) : null}
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2.5">

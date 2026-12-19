@@ -67,7 +67,7 @@ function normalizePath(pathname: string | null): string {
 
 function BrandMark() {
   return (
-    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 via-violet-500 to-fuchsia-500 text-white shadow-lg shadow-brand-500/25">
+    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,var(--brand-from,#6366f1),var(--brand-mid,#8b5cf6),var(--brand-to,#d946ef))] text-white shadow-lg shadow-primary/25">
       <ShieldCheck className="size-5" />
     </span>
   );

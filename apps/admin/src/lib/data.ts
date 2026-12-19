@@ -1,3 +1,4 @@
+import { DEFAULT_BRANDING, normalizeBranding, type BrandingColors } from '@qrmaster/core';
 import type {
   AbuseReportStatus,
   AccountStatus,
@@ -145,6 +146,7 @@ export interface AdminPlatformSettings {
   paymentsEnabled: boolean;
   scanRateLimitPerMinute: number;
   abuseAutoBlockThreshold: number;
+  branding: BrandingColors;
   updatedAt: string;
 }
 
@@ -355,8 +357,26 @@ export async function fetchPlatformSettings(): Promise<AdminPlatformSettings> {
     paymentsEnabled: Boolean(row.payments_enabled),
     scanRateLimitPerMinute: num(row.scan_rate_limit_per_minute, 120),
     abuseAutoBlockThreshold: num(row.abuse_auto_block_threshold, 3),
+    branding: row.brand_primary
+      ? normalizeBranding({
+          brand_primary: row.brand_primary,
+          brand_accent: row.brand_accent,
+          brand_gradient_from: row.brand_gradient_from,
+          brand_gradient_to: row.brand_gradient_to,
+        })
+      : DEFAULT_BRANDING,
     updatedAt: str(row.updated_at, new Date().toISOString()),
   };
+}
+
+export async function fetchUserSubscription(userId: string): Promise<AdminSubscriptionRow | null> {
+  const { data, error } = await client()
+    .from('subscriptions')
+    .select('*')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) throw new Error(mapDbError(error));
+  return data ? mapSubscription(data as Row) : null;
 }
 
 function assertCount(
@@ -479,31 +499,63 @@ export async function setCodeStatus(
   });
 }
 
-export async function updatePlanConfig(
-  actorEmail: string,
-  input: { planId: PlanId; priceMonthlyUsd: number; maxStaticQr: number; maxDynamicQr: number },
-): Promise<void> {
+export interface PlanConfigUpdate {
+  planId: PlanId;
+  priceMonthlyUsd: number;
+  priceYearlyUsd?: number;
+  maxStaticQr: number;
+  maxDynamicQr: number;
+  maxScansPerMonth?: number;
+  maxFolders?: number;
+  customLogo?: boolean;
+  customFrames?: boolean;
+  pdfExport?: boolean;
+  advancedAnalytics?: boolean;
+  teamMembers?: number;
+  apiAccess?: boolean;
+  dataRetentionDays?: number;
+}
+
+export async function updatePlanConfig(actorEmail: string, input: PlanConfigUpdate): Promise<void> {
   const supabase = client();
-  // Yearly pricing keeps the "2 months free" relationship used by the initial
-  // configuration (monthly × 10). Monthly is the editable value exposed here.
-  const priceYearlyUsd = Math.round(input.priceMonthlyUsd * 10 * 100) / 100;
-  const { error } = await supabase
-    .from('plan_configs')
-    .update({
-      price_monthly_usd: input.priceMonthlyUsd,
-      price_yearly_usd: priceYearlyUsd,
-      max_static_qr: input.maxStaticQr,
-      max_dynamic_qr: input.maxDynamicQr,
-    })
-    .eq('plan_id', input.planId);
-  if (error) throw new Error(mapDbError(error));
-  await logAdminAction('admin.plan.update', 'plan_configs', input.planId, {
+  // Yearly pricing defaults to the "2 months free" relationship used by the
+  // initial configuration (monthly × 10) unless explicitly provided.
+  const priceYearlyUsd =
+    input.priceYearlyUsd !== undefined
+      ? input.priceYearlyUsd
+      : Math.round(input.priceMonthlyUsd * 10 * 100) / 100;
+
+  const patch: Record<string, unknown> = {
     price_monthly_usd: input.priceMonthlyUsd,
     price_yearly_usd: priceYearlyUsd,
     max_static_qr: input.maxStaticQr,
     max_dynamic_qr: input.maxDynamicQr,
+  };
+  if (input.maxScansPerMonth !== undefined) patch.max_scans_per_month = input.maxScansPerMonth;
+  if (input.maxFolders !== undefined) patch.max_folders = input.maxFolders;
+  if (input.customLogo !== undefined) patch.custom_logo = input.customLogo;
+  if (input.customFrames !== undefined) patch.custom_frames = input.customFrames;
+  if (input.pdfExport !== undefined) patch.pdf_export = input.pdfExport;
+  if (input.advancedAnalytics !== undefined) patch.advanced_analytics = input.advancedAnalytics;
+  if (input.teamMembers !== undefined) patch.team_members = input.teamMembers;
+  if (input.apiAccess !== undefined) patch.api_access = input.apiAccess;
+  if (input.dataRetentionDays !== undefined) patch.data_retention_days = input.dataRetentionDays;
+
+  const { error } = await supabase.from('plan_configs').update(patch).eq('plan_id', input.planId);
+  if (error) throw new Error(mapDbError(error));
+  await logAdminAction('admin.plan.update', 'plan_configs', input.planId, {
+    ...patch,
     actor_email: actorEmail,
   });
+}
+
+/** Assigns any plan (free/pro/business) to a user via the audited admin RPC. */
+export async function adminSetUserPlan(userId: string, planId: PlanId): Promise<void> {
+  const { error } = await client().rpc('admin_set_user_plan', {
+    p_user_id: userId,
+    p_plan_id: planId,
+  });
+  if (error) throw new Error(mapDbError(error));
 }
 
 export async function setReportStatus(
@@ -526,21 +578,50 @@ export async function updatePlatformSettingsRow(
     maintenanceMode: boolean;
     signupsEnabled: boolean;
     scanRateLimitPerMinute: number;
+    branding?: BrandingColors;
   },
+): Promise<void> {
+  const supabase = client();
+  const patch: Record<string, unknown> = {
+    maintenance_mode: input.maintenanceMode,
+    signups_enabled: input.signupsEnabled,
+    scan_rate_limit_per_minute: input.scanRateLimitPerMinute,
+    updated_by: actorId,
+  };
+  if (input.branding) {
+    patch.brand_primary = input.branding.primary;
+    patch.brand_accent = input.branding.accent;
+    patch.brand_gradient_from = input.branding.gradientFrom;
+    patch.brand_gradient_to = input.branding.gradientTo;
+  }
+  const { error } = await supabase.from('platform_settings').update(patch).eq('id', 1);
+  if (error) throw new Error(mapDbError(error));
+  await logAdminAction('admin.platform.update', 'platform_settings', '1', {
+    ...input,
+    actor_email: actorEmail,
+  });
+}
+
+/** Persists only the brand color palette, leaving other settings untouched. */
+export async function updateBranding(
+  actorEmail: string,
+  actorId: string,
+  branding: BrandingColors,
 ): Promise<void> {
   const supabase = client();
   const { error } = await supabase
     .from('platform_settings')
     .update({
-      maintenance_mode: input.maintenanceMode,
-      signups_enabled: input.signupsEnabled,
-      scan_rate_limit_per_minute: input.scanRateLimitPerMinute,
+      brand_primary: branding.primary,
+      brand_accent: branding.accent,
+      brand_gradient_from: branding.gradientFrom,
+      brand_gradient_to: branding.gradientTo,
       updated_by: actorId,
     })
     .eq('id', 1);
   if (error) throw new Error(mapDbError(error));
-  await logAdminAction('admin.platform.update', 'platform_settings', '1', {
-    ...input,
+  await logAdminAction('admin.branding.update', 'platform_settings', '1', {
+    branding,
     actor_email: actorEmail,
   });
 }

@@ -36,7 +36,7 @@ import {
 import { useAuth } from '@/lib/auth';
 import { PAYMENTS_ENABLED, isSupabaseConfigured } from '@/lib/config';
 import { useDashboard } from '@/lib/dashboard-context';
-import { fetchPayments } from '@/lib/data';
+import { fetchPayments, fetchPlanPricing, type PlanPricing } from '@/lib/data';
 import { useI18n } from '@/lib/i18n';
 import { getSupabase } from '@/lib/supabase';
 import { useQueryParam } from '@/lib/use-query';
@@ -71,6 +71,7 @@ export default function BillingPage() {
     planParam && isPlanId(planParam) && planParam !== 'free' ? planParam : null,
   );
   const [payments, setPayments] = React.useState<Payment[]>([]);
+  const [pricing, setPricing] = React.useState<Partial<Record<PlanId, PlanPricing>>>({});
   const [paymentsLoading, setPaymentsLoading] = React.useState(true);
   const [busy, setBusy] = React.useState<'checkout' | 'cancel' | null>(null);
   const [cancelOpen, setCancelOpen] = React.useState(false);
@@ -94,6 +95,19 @@ export default function BillingPage() {
   React.useEffect(() => {
     void loadPayments();
   }, [loadPayments]);
+
+  React.useEffect(() => {
+    let active = true;
+    fetchPlanPricing().then(
+      (next) => {
+        if (active && next) setPricing(next);
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
 
   React.useEffect(() => {
     if (planParam && isPlanId(planParam) && planParam !== 'free' && planParam !== planId) {
@@ -176,11 +190,12 @@ export default function BillingPage() {
 
   const currentPlan = PLANS[planId];
   const selectedPlanData = selectedPlan ? PLANS[selectedPlan] : null;
-  const selectedPrice = selectedPlanData
-    ? interval === 'yearly'
-      ? selectedPlanData.priceYearlyUsd
-      : selectedPlanData.priceMonthlyUsd
-    : 0;
+  const priceFor = (id: PlanId): number => {
+    const live = pricing[id];
+    const base = live ?? PLANS[id];
+    return interval === 'yearly' ? base.priceYearlyUsd : base.priceMonthlyUsd;
+  };
+  const selectedPrice = selectedPlan ? priceFor(selectedPlan) : 0;
 
   return (
     <div className="space-y-6">
@@ -416,7 +431,7 @@ export default function BillingPage() {
             const Icon = PLAN_ICONS[id];
             const isCurrent = planId === id;
             const isSelected = selectedPlan === id;
-            const price = interval === 'yearly' ? plan.priceYearlyUsd : plan.priceMonthlyUsd;
+            const price = priceFor(id);
             const highlight = plan.highlighted;
             return (
               <Card
@@ -428,7 +443,7 @@ export default function BillingPage() {
                 )}
               >
                 {highlight ? (
-                  <div className="pointer-events-none absolute inset-x-0 top-0 h-1 rounded-t-2xl bg-gradient-to-r from-brand-500 via-violet-500 to-fuchsia-500" />
+                  <div className="pointer-events-none absolute inset-x-0 top-0 h-1 rounded-t-2xl bg-gradient-to-r from-[var(--brand-from)] via-[var(--brand-mid)] to-[var(--brand-to)]" />
                 ) : null}
                 <div className="mb-4 flex items-center justify-between">
                   <div className="flex items-center gap-2.5">

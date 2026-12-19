@@ -26,18 +26,16 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import {
-  PLAN_LIMITS,
   aggregateScans,
   buildScanSeries,
   evaluateDesign,
   normalizeDesign,
-  planAllows,
 } from '@qrmaster/core';
 import { validateDynamicDestination } from '@qrmaster/validation';
 import type { MessageKey } from '@qrmaster/core';
 import { downloadBlob, downloadText, sanitizeFilename, svgToPngBlob } from '@qrmaster/qr-engine/raster';
 import { exportQrPdf } from '@qrmaster/qr-engine/pdf';
-import type { PlanId, QrCodeRecord, QrDesign } from '@qrmaster/types';
+import type { PlanLimits, QrCodeRecord, QrDesign } from '@qrmaster/types';
 import {
   Alert,
   AlertDescription,
@@ -81,8 +79,7 @@ function fromLocalInput(value: string): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-function applyPlanToDesign(design: QrDesign, planId: PlanId): QrDesign {
-  const limits = PLAN_LIMITS[planId] ?? PLAN_LIMITS.free;
+function applyPlanToDesign(design: QrDesign, limits: PlanLimits): QrDesign {
   return normalizeDesign({
     ...design,
     logoDataUrl: limits.customLogo ? design.logoDataUrl : null,
@@ -164,8 +161,8 @@ export default function CodeDetailPage() {
   const shortLink = code.shortCode ? shortLinkForCode(code.shortCode) : '';
   const folder = folders.find((f) => f.id === code.folderId) ?? null;
   const evaluation = evaluateDesign(design ? normalizeDesign(design) : code.design);
-  const pdfLocked = !planAllows(planId, 'pdfExport');
-  const advancedLocked = !planAllows(planId, 'advancedAnalytics');
+  const pdfLocked = !limits.pdfExport;
+  const advancedLocked = !limits.advancedAnalytics;
 
   const mutate = async (key: string, patch: Partial<QrCodeRecord>, successTitle?: string): Promise<boolean> => {
     setBusy(key);
@@ -185,7 +182,7 @@ export default function CodeDetailPage() {
 
   const saveDesign = async () => {
     if (!design) return;
-    await mutate('design', { design: applyPlanToDesign(design, planId) }, t('codes.detail.saved'));
+    await mutate('design', { design: applyPlanToDesign(design, limits) }, t('codes.detail.saved'));
   };
 
   const saveDestination = async () => {
@@ -270,7 +267,7 @@ export default function CodeDetailPage() {
     try {
       const { renderQrSvg } = await import('@qrmaster/qr-engine');
       const base = sanitizeFilename(code.name || 'qr-code');
-      const savedDesign = applyPlanToDesign(design ?? code.design, planId);
+      const savedDesign = applyPlanToDesign(design ?? code.design, limits);
       const rendered = renderQrSvg(payload, savedDesign);
       if (kind === 'png') {
         const blob = await svgToPngBlob(rendered.svg, rendered.width, rendered.height);
@@ -591,7 +588,7 @@ export default function CodeDetailPage() {
           <TabsContent value="design" className="space-y-5">
             {design ? (
               <>
-                <DesignPanel design={design} planId={planId} onChange={(patch) => setDesign((prev) => (prev ? { ...prev, ...patch } : prev))} />
+                <DesignPanel design={design} planId={planId} planLimits={limits} onChange={(patch) => setDesign((prev) => (prev ? { ...prev, ...patch } : prev))} />
                 <div className="sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card/95 p-3.5 shadow-lg backdrop-blur">
                   <p className="text-xs text-muted-foreground">
                     {dirtyDesign ? t('gen.preview.updating') : t('common.saved')}

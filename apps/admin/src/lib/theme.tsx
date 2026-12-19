@@ -1,7 +1,15 @@
 'use client';
 
 import * as React from 'react';
+import {
+  DEFAULT_BRANDING,
+  applyBranding,
+  normalizeBranding,
+  subscribeBranding,
+  type BrandingColors,
+} from '@qrmaster/core';
 import type { ThemePreference } from '@qrmaster/types';
+import { getSupabase } from './supabase';
 
 interface ThemeContextValue {
   theme: ThemePreference;
@@ -27,6 +35,7 @@ function applyTheme(theme: ThemePreference): 'light' | 'dark' {
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = React.useState<ThemePreference>('system');
   const [resolvedTheme, setResolvedTheme] = React.useState<'light' | 'dark'>('light');
+  const [branding, setBranding] = React.useState<BrandingColors>(DEFAULT_BRANDING);
 
   React.useEffect(() => {
     let stored: string | null = null;
@@ -39,6 +48,33 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     setThemeState(initial);
     setResolvedTheme(applyTheme(initial));
   }, []);
+
+  // Load platform brand colors once; the RPC is public and returns only colors.
+  // Admin settings broadcast live updates on save so the console reflects them
+  // without a reload.
+  React.useEffect(() => {
+    const supabase = getSupabase();
+    if (!supabase) return;
+    let active = true;
+    supabase.rpc('get_public_branding').then(
+      ({ data }) => {
+        if (!active || !data) return;
+        const row = Array.isArray(data) ? data[0] : data;
+        if (row) setBranding(normalizeBranding(row));
+      },
+      () => undefined,
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  React.useEffect(() => subscribeBranding(setBranding), []);
+
+  React.useEffect(() => {
+    if (typeof document === 'undefined') return;
+    applyBranding(document.documentElement, branding, resolvedTheme === 'dark');
+  }, [branding, resolvedTheme]);
 
   React.useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');

@@ -1,8 +1,9 @@
-import { normalizeDesign } from '@qrmaster/core';
+import { normalizeDesign, PLAN_LIMITS } from '@qrmaster/core';
 import type {
   Folder,
   Payment,
   PlanId,
+  PlanLimits,
   QrCodeRecord,
   ScanEvent,
   SubscriptionStatus,
@@ -348,6 +349,67 @@ export async function fetchSubscription(userId: string): Promise<SubscriptionInf
     cancelAtPeriodEnd: Boolean(row.cancel_at_period_end),
     provider: row.provider === 'stripe' ? 'stripe' : 'manual',
   };
+}
+
+/**
+ * Loads the admin-editable plan limits so the UI mirrors what the database
+ * enforces. Falls back to the bundled defaults when the table is unavailable.
+ */
+export interface PlanPricing {
+  priceMonthlyUsd: number;
+  priceYearlyUsd: number;
+}
+
+/** Loads admin-editable plan prices from `plan_configs` (public read). */
+export async function fetchPlanPricing(): Promise<Partial<Record<PlanId, PlanPricing>> | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+  const { data, error } = await supabase
+    .from('plan_configs')
+    .select('plan_id,price_monthly_usd,price_yearly_usd');
+  if (error || !Array.isArray(data)) return null;
+  const pricing: Partial<Record<PlanId, PlanPricing>> = {};
+  for (const raw of data) {
+    const row = raw as Row;
+    const planId = row.plan_id;
+    if (planId !== 'free' && planId !== 'pro' && planId !== 'business') continue;
+    pricing[planId] = {
+      priceMonthlyUsd: Number(row.price_monthly_usd) || 0,
+      priceYearlyUsd: Number(row.price_yearly_usd) || 0,
+    };
+  }
+  return pricing;
+}
+
+export async function fetchPlanLimits(): Promise<Record<PlanId, PlanLimits> | null> {
+  const supabase = getSupabase();
+  if (!supabase) return null;
+  const { data, error } = await supabase.from('plan_configs').select('*');
+  if (error || !Array.isArray(data)) return null;
+  const limits: Record<PlanId, PlanLimits> = {
+    free: { ...PLAN_LIMITS.free },
+    pro: { ...PLAN_LIMITS.pro },
+    business: { ...PLAN_LIMITS.business },
+  };
+  for (const raw of data) {
+    const row = raw as Row;
+    const planId = row.plan_id;
+    if (planId !== 'free' && planId !== 'pro' && planId !== 'business') continue;
+    limits[planId] = {
+      maxStaticQr: Number(row.max_static_qr) || 0,
+      maxDynamicQr: Number(row.max_dynamic_qr) || 0,
+      maxScansPerMonth: Number(row.max_scans_per_month) || 0,
+      maxFolders: Number(row.max_folders) || 0,
+      customLogo: Boolean(row.custom_logo),
+      customFrames: Boolean(row.custom_frames),
+      pdfExport: Boolean(row.pdf_export),
+      advancedAnalytics: Boolean(row.advanced_analytics),
+      teamMembers: Number(row.team_members) || 1,
+      apiAccess: Boolean(row.api_access),
+      dataRetentionDays: Number(row.data_retention_days) || 30,
+    };
+  }
+  return limits;
 }
 
 export async function fetchPayments(userId: string): Promise<Payment[]> {

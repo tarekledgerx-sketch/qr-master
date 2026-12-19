@@ -37,7 +37,6 @@ import {
   evaluateDesign,
   generateShortCode,
   normalizeDesign,
-  planAllows,
 } from '@qrmaster/core';
 import {
   flattenIssues,
@@ -48,7 +47,7 @@ import { downloadBlob, downloadText, sanitizeFilename, svgToPngBlob } from '@qrm
 import { exportQrPdf } from '@qrmaster/qr-engine/pdf';
 import type { MessageKey } from '@qrmaster/core';
 import { QR_CONTENT_TYPES } from '@qrmaster/types';
-import type { PlanId, QrCodeRecord, QrContentType, QrDesign, QrMode } from '@qrmaster/types';
+import type { PlanId, PlanLimits, QrCodeRecord, QrContentType, QrDesign, QrMode } from '@qrmaster/types';
 import {
   Alert,
   AlertDescription,
@@ -94,8 +93,7 @@ function toIsoOrNull(value: string): string | null {
 }
 
 /** Strips paid-only styling when the plan does not include it. */
-function applyPlanToDesign(design: QrDesign, planId: PlanId): QrDesign {
-  const limits = PLAN_LIMITS[planId] ?? PLAN_LIMITS.free;
+function applyPlanToDesign(design: QrDesign, limits: PlanLimits): QrDesign {
   return normalizeDesign({
     ...design,
     logoDataUrl: limits.customLogo ? design.logoDataUrl : null,
@@ -110,9 +108,11 @@ export interface GeneratorProps {
   onSaved?: (record: QrCodeRecord) => void;
   /** Existing plan when rendered inside the dashboard. */
   planId?: PlanId;
+  /** Live plan limits loaded from the database (falls back to bundled defaults). */
+  limits?: PlanLimits;
 }
 
-export function Generator({ initialType, initialMode, onSaved, planId: planIdProp }: GeneratorProps) {
+export function Generator({ initialType, initialMode, onSaved, planId: planIdProp, limits: limitsProp }: GeneratorProps) {
   const { t, locale } = useI18n();
   const { user, mode: backendMode } = useAuth();
   const { toast } = useToast();
@@ -209,8 +209,8 @@ export function Generator({ initialType, initialMode, onSaved, planId: planIdPro
   const rendered = renderedState.rendered;
 
   const evaluation = React.useMemo(() => evaluateDesign(normalizeDesign(design)), [design]);
-  const limits = PLAN_LIMITS[planId] ?? PLAN_LIMITS.free;
-  const pdfLocked = !planAllows(planId, 'pdfExport');
+  const limits = limitsProp ?? PLAN_LIMITS[planId] ?? PLAN_LIMITS.free;
+  const pdfLocked = !limits.pdfExport;
 
   /* -------------------------------- actions ------------------------------- */
 
@@ -310,6 +310,7 @@ export function Generator({ initialType, initialMode, onSaved, planId: planIdPro
         mode: formMode,
         staticCount: active.filter((c) => c.mode === 'static').length,
         dynamicCount: active.filter((c) => c.mode === 'dynamic').length,
+        limits,
       });
       if (!quota.allowed) {
         setSaveError('gen.quotaReached');
@@ -318,7 +319,7 @@ export function Generator({ initialType, initialMode, onSaved, planId: planIdPro
       }
 
       const now = new Date().toISOString();
-      const savedDesign = applyPlanToDesign(design, subscription.planId);
+      const savedDesign = applyPlanToDesign(design, limits);
 
       if (isDynamic) {
         // Generate a fresh unpredictable code at save time.
@@ -571,7 +572,7 @@ export function Generator({ initialType, initialMode, onSaved, planId: planIdPro
         {/* Step 3: design */}
         <Card className="p-5 sm:p-6">
           <StepHeading step={3} title={t('gen.step.design')} />
-          <DesignPanel design={design} planId={planId} onChange={onDesignChange} />
+          <DesignPanel design={design} planId={planId} planLimits={limits} onChange={onDesignChange} />
         </Card>
       </div>
 

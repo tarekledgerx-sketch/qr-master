@@ -103,7 +103,13 @@
   }
 
   .gradient-text {
-    @apply bg-gradient-to-r from-brand-600 via-violet-500 to-fuchsia-500 bg-clip-text text-transparent dark:from-brand-300 dark:via-violet-300 dark:to-fuchsia-300;
+    @apply bg-clip-text text-transparent;
+    background-image: linear-gradient(
+      to right,
+      var(--brand-from, #6366f1),
+      var(--brand-mid, #8b5cf6),
+      var(--brand-to, #d946ef)
+    );
   }
 
   .surface {

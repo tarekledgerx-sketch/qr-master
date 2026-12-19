@@ -67,7 +67,7 @@ const PAGE_SIZE = 8;
 export default function CodesPage() {
   const { t, formatNumber, formatDate } = useI18n();
   const { toast } = useToast();
-  const { user, codes, folders, loading, refresh, scans, planId } = useDashboard();
+  const { user, codes, folders, loading, refresh, scans, planId, limits } = useDashboard();
   const viewParam = useQueryParam('view');
 
   const [query, setQuery] = React.useState('');
@@ -219,6 +219,7 @@ export default function CodesPage() {
       mode: code.mode,
       staticCount: active.filter((c) => c.mode === 'static').length,
       dynamicCount: active.filter((c) => c.mode === 'dynamic').length,
+      limits,
     });
     if (!quota.allowed) {
       toast({ title: t('gen.quotaReached'), description: t('gen.quotaHint'), variant: 'error' });

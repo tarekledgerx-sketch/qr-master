@@ -118,7 +118,7 @@ export default function LandingPage() {
 
           {/* Hero visual */}
           <div className="relative mx-auto w-full max-w-md animate-fade-up animate-delay-200">
-            <div className="absolute inset-6 -z-10 rounded-[2.5rem] bg-gradient-to-br from-brand-500/40 via-violet-500/30 to-fuchsia-500/40 blur-2xl" />
+            <div className="absolute inset-6 -z-10 rounded-[2.5rem] bg-gradient-to-br from-[var(--brand-from)] via-[var(--brand-mid)] to-[var(--brand-to)] opacity-40 blur-2xl" />
             <Card className="relative overflow-hidden rounded-[2rem] p-5 shadow-2xl">
               <div className="mb-4 flex items-center justify-between">
                 <div className="flex items-center gap-2">

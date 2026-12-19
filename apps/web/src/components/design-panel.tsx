@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ImagePlus, Lock, Trash2 } from 'lucide-react';
 import { PLAN_LIMITS, QR_SIZE_PRESETS, QR_TEMPLATES, isHexColor } from '@qrmaster/core';
 import { readImageFile } from '@qrmaster/qr-engine/raster';
-import type { PlanId, QrDesign } from '@qrmaster/types';
+import type { PlanId, PlanLimits, QrDesign } from '@qrmaster/types';
 import {
   Button,
   Field,
@@ -25,6 +25,7 @@ import { useI18n } from '@/lib/i18n';
 interface DesignPanelProps {
   design: QrDesign;
   planId: PlanId;
+  planLimits?: PlanLimits;
   onChange: (patch: Partial<QrDesign>) => void;
 }
 
@@ -158,11 +159,11 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export function DesignPanel({ design, planId, onChange }: DesignPanelProps) {
+export function DesignPanel({ design, planId, planLimits, onChange }: DesignPanelProps) {
   const { t } = useI18n();
   const { toast } = useToast();
   const fileRef = React.useRef<HTMLInputElement>(null);
-  const limits = PLAN_LIMITS[planId];
+  const limits = planLimits ?? PLAN_LIMITS[planId] ?? PLAN_LIMITS.free;
   const logoLocked = !limits.customLogo;
   const framesLocked = !limits.customFrames;
 
