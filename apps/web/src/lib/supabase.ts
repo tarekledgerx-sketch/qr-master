@@ -15,7 +15,10 @@ export function getSupabase(): SupabaseClient | null {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
-        flowType: 'pkce',
+        // Use the implicit flow so invite and recovery links generated outside
+        // this browser (Supabase dashboard / Admin API) work on any device.
+        // PKCE requires a per-browser verifier and rejects those callback links.
+        flowType: 'implicit',
       },
     });
   }
