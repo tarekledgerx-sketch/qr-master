@@ -124,14 +124,16 @@ Verified in this environment:
 | Admin static export (`basePath=/qr-master/admin`) | passed — 10 routes exported |
 | Mobile Android bundle (`expo export --platform android`) | passed — Metro bundle built |
 | `GET /health` contract, edge helpers | pure-logic unit tests only |
+| GitHub Actions CI — `develop` and `main` | passed (run `50442000280` / `50442315180`) |
+| GitHub Actions Deploy to GitHub Pages — `main` | passed after one-time Pages setup (run `50442315299`, attempt 3) |
+| Live static site via HTTP | `https://tarekledgerx-sketch.github.io/qr-master/` and `/admin/` returned 200; all referenced `_next` assets and sampled routes returned 200 (HTTP checks + workflow logs, no browser E2E) |
 
 **Not verified here** (requires accounts/credentials or devices the agent does not have):
 
 - Applying migrations to a live Supabase project and running the Deno Edge Functions in Supabase (they are unit-tested only where logic is pure; see `docs/API.md`).
 - Live Stripe Checkout / webhook delivery. Paid plans activate **only** when `stripe-webhook` verifies a provider signature with `STRIPE_WEBHOOK_SECRET`; with payments disabled or unconfigured the UI says so and never fabricates a successful payment.
-- Camera scanning / AsyncStorage on a physical mobile device.
-- Browser E2E automation against the deployed site (no E2E suite is included yet).
-- GitHub Actions run results / live Pages deployment (see the deployment status in the final report).
+- Camera scanning / AsyncStorage on a physical mobile device or emulator (only the Metro/Android JS bundle export was run).
+- Browser E2E automation against the deployed site (no E2E suite is included yet; live checks above are HTTP-level only).
 
 ## Documentation
 
