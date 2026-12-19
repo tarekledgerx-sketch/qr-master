@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://tarekledgerx-sketch.github.io/qr-master/sitemap.xml
