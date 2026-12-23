@@ -6,6 +6,7 @@ import type {
   PlanLimits,
   QrCodeRecord,
   ScanEvent,
+  ShortLink,
   SubscriptionStatus,
 } from '@qrmaster/types';
 import { isBrowser, readLocal, writeLocal } from './local-store';
@@ -43,6 +44,8 @@ export function mapDbError(error: unknown): string {
         : '';
   if (/quota_exceeded/i.test(message)) return 'gen.quotaReached';
   if (/folder_limit/i.test(message)) return 'gen.quotaReached';
+  if (/slug_taken|short_code_taken|short_links_slug_idx/i.test(message)) return 'links.error.aliasTaken';
+  if (/invalid_link_slug/i.test(message)) return 'links.error.invalidAlias';
   if (/row-level security|permission denied|not authorized|JWT/i.test(message)) {
     return 'error.forbidden';
   }
@@ -109,6 +112,19 @@ function rowToFolder(row: Row): Folder {
     name: str(row.name),
     color: str(row.color, '#6366f1'),
     createdAt: str(row.created_at, new Date().toISOString()),
+  };
+}
+
+function rowToShortLink(row: Row): ShortLink {
+  return {
+    id: str(row.id),
+    userId: str(row.user_id),
+    slug: str(row.slug),
+    destination: str(row.destination),
+    title: str(row.title),
+    status: row.status === 'disabled' ? 'disabled' : 'active',
+    createdAt: str(row.created_at, new Date().toISOString()),
+    updatedAt: str(row.updated_at, new Date().toISOString()),
   };
 }
 
@@ -308,6 +324,70 @@ export async function deleteFolder(id: string): Promise<void> {
     return;
   }
   const { error } = await supabase.from('folders').delete().eq('id', id);
+  if (error) throw new Error(mapDbError(error));
+}
+
+/* ------------------------------- Short links ------------------------------ */
+
+export interface ShortLinkInput {
+  userId: string;
+  slug: string;
+  destination: string;
+  title?: string;
+}
+
+export async function fetchShortLinks(userId: string): Promise<ShortLink[]> {
+  const supabase = getSupabase();
+  if (!supabase) return [];
+  const { data, error } = await supabase
+    .from('short_links')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(mapDbError(error));
+  return (data ?? []).map((row) => rowToShortLink(row as Row));
+}
+
+export async function insertShortLink(record: ShortLinkInput): Promise<ShortLink> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('error.backendNotConfigured');
+  const { data, error } = await supabase
+    .from('short_links')
+    .insert({
+      user_id: record.userId,
+      slug: record.slug,
+      destination: record.destination,
+      title: record.title?.trim().slice(0, 80) ?? '',
+    })
+    .select('*')
+    .single();
+  if (error) throw new Error(mapDbError(error));
+  return rowToShortLink(data as Row);
+}
+
+export async function updateShortLink(
+  id: string,
+  patch: { destination?: string; title?: string },
+): Promise<ShortLink> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('error.backendNotConfigured');
+  const row: Row = { updated_at: new Date().toISOString() };
+  if (patch.destination !== undefined) row.destination = patch.destination;
+  if (patch.title !== undefined) row.title = patch.title.trim().slice(0, 80);
+  const { data, error } = await supabase
+    .from('short_links')
+    .update(row)
+    .eq('id', id)
+    .select('*')
+    .single();
+  if (error) throw new Error(mapDbError(error));
+  return rowToShortLink(data as Row);
+}
+
+export async function deleteShortLink(id: string): Promise<void> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('error.backendNotConfigured');
+  const { error } = await supabase.from('short_links').delete().eq('id', id);
   if (error) throw new Error(mapDbError(error));
 }
 

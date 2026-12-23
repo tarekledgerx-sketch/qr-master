@@ -13,7 +13,7 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
-import { isValidShortCode, validateRedirectTarget } from '@qrmaster/core';
+import { isValidLinkSlug, isValidShortCode, validateRedirectTarget } from '@qrmaster/core';
 import {
   Alert,
   AlertDescription,
@@ -54,7 +54,10 @@ export default function ShortLinkResolverPage() {
   const { t } = useI18n();
   const { toast } = useToast();
   const params = useQueryParams();
-  const code = (params?.get('c') ?? '').trim();
+  const rawCode = (params?.get('c') ?? '').trim();
+  const qrCode = isValidShortCode(rawCode) ? rawCode : '';
+  const linkSlug = isValidLinkSlug(rawCode.toLowerCase()) ? rawCode.toLowerCase() : '';
+  const code = qrCode || linkSlug;
 
   const [status, setStatus] = React.useState<ResolveStatus>('loading');
   const [destination, setDestination] = React.useState<string | null>(null);
@@ -66,7 +69,7 @@ export default function ShortLinkResolverPage() {
   React.useEffect(() => {
     if (params === null) return;
     let active = true;
-    if (!isValidShortCode(code)) {
+    if (!code) {
       setStatus('invalid');
       return;
     }
@@ -219,7 +222,7 @@ export default function ShortLinkResolverPage() {
       </div>
       <Card className="w-full max-w-md p-6 shadow-xl sm:p-8">
         {content}
-        {code && isValidShortCode(code) ? (
+        {code ? (
           <div className="mt-6 border-t border-border/60 pt-4 text-center">
             <Badge variant="outline" dir="ltr" className="font-mono">
               /r/{code}

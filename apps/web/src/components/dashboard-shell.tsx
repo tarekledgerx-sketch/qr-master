@@ -9,6 +9,7 @@ import {
   ExternalLink,
   FolderOpen,
   LayoutDashboard,
+  Link2,
   Loader2,
   LogOut,
   Menu,
@@ -43,6 +44,7 @@ import { useI18n } from '@/lib/i18n';
 const NAV_ITEMS: Array<{ href: string; labelKey: MessageKey; icon: React.ComponentType<{ className?: string }>; exact?: boolean }> = [
   { href: '/dashboard', labelKey: 'nav.overview', icon: LayoutDashboard, exact: true },
   { href: '/dashboard/codes', labelKey: 'nav.myQr', icon: QrCode },
+  { href: '/dashboard/links', labelKey: 'nav.links', icon: Link2 },
   { href: '/dashboard/generator', labelKey: 'nav.generator', icon: Sparkles },
   { href: '/dashboard/scanner', labelKey: 'nav.scanner', icon: ScanLine },
   { href: '/dashboard/folders', labelKey: 'nav.folders', icon: FolderOpen },
@@ -114,6 +116,7 @@ function DashboardLayout({ children, mode }: { children: React.ReactNode; mode: 
     if (clean === '/dashboard') return t('nav.overview');
     if (clean.startsWith('/dashboard/codes/view')) return t('codes.detail.title');
     if (clean === '/dashboard/codes') return t('codes.title');
+    if (clean === '/dashboard/links') return t('links.title');
     if (clean === '/dashboard/generator') return t('gen.title');
     if (clean === '/dashboard/scanner') return t('scan.title');
     if (clean === '/dashboard/folders') return t('folders.title');

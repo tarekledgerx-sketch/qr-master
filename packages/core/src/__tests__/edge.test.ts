@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   evaluateRedirect,
+  isValidLinkSlug,
   isValidShortCode,
   sanitizeRedirectTarget,
   type RedirectRecord,
@@ -133,6 +134,27 @@ describe('isValidShortCode', () => {
     expect(isValidShortCode('abc 123')).toBe(false);
     expect(isValidShortCode('../etc')).toBe(false);
     expect(isValidShortCode(null)).toBe(false);
+  });
+});
+
+describe('isValidLinkSlug', () => {
+  it('accepts lower-case Latin/Arabic aliases with hyphens and digits', () => {
+    expect(isValidLinkSlug('login')).toBe(true);
+    expect(isValidLinkSlug('my-shop-2')).toBe(true);
+    expect(isValidLinkSlug('متجر-احمد')).toBe(true);
+  });
+
+  it('rejects uppercase, unsafe, empty and edge-hyphen tokens', () => {
+    expect(isValidLinkSlug('Login')).toBe(false);
+    expect(isValidLinkSlug('a')).toBe(false);
+    expect(isValidLinkSlug('-shop')).toBe(false);
+    expect(isValidLinkSlug('shop-')).toBe(false);
+    expect(isValidLinkSlug('my--shop')).toBe(false);
+    expect(isValidLinkSlug('my shop')).toBe(false);
+    expect(isValidLinkSlug('shop?x=1')).toBe(false);
+    expect(isValidLinkSlug('shop/path')).toBe(false);
+    expect(isValidLinkSlug('a'.repeat(41))).toBe(false);
+    expect(isValidLinkSlug(null)).toBe(false);
   });
 });
 

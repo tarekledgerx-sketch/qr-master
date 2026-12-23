@@ -220,6 +220,20 @@ export interface Folder {
   createdAt: string;
 }
 
+export type ShortLinkStatus = 'active' | 'disabled';
+
+export interface ShortLink {
+  id: string;
+  userId: string;
+  /** Lower-case custom word or phrase, e.g. `login` or `متجر-احمد`. */
+  slug: string;
+  destination: string;
+  title: string;
+  status: ShortLinkStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ScanEvent {
   id: string;
   qrId: string;

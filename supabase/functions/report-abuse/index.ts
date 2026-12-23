@@ -1,6 +1,6 @@
 import { corsHeaders, jsonResponse, clientIp, sha256Hex } from '../_shared/http.ts';
 import { env, getAuthUser, serviceClient } from '../_shared/supabase.ts';
-import { isValidShortCode } from '../_shared/redirect.ts';
+import { isValidLinkSlug, isValidShortCode } from '../_shared/redirect.ts';
 
 const REASONS = new Set(['phishing', 'malware', 'spam', 'illegal', 'copyright', 'other']);
 const MAX_DETAILS = 2000;
@@ -16,11 +16,13 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'invalid_json' }, 400);
   }
 
-  const shortCode = typeof payload.shortCode === 'string' ? payload.shortCode.trim() : '';
+  const rawToken = typeof payload.shortCode === 'string' ? payload.shortCode.trim() : '';
+  const qrCode = isValidShortCode(rawToken) ? rawToken : '';
+  const linkSlug = isValidLinkSlug(rawToken.toLowerCase()) ? rawToken.toLowerCase() : '';
   const reason = typeof payload.reason === 'string' ? payload.reason.trim().toLowerCase() : '';
   const details = typeof payload.details === 'string' ? payload.details.trim().slice(0, MAX_DETAILS) : '';
 
-  if (!isValidShortCode(shortCode)) return jsonResponse({ error: 'invalid_code' }, 400);
+  if (!qrCode && !linkSlug) return jsonResponse({ error: 'invalid_code' }, 400);
   if (!REASONS.has(reason)) return jsonResponse({ error: 'invalid_reason' }, 400);
 
   try {
@@ -40,18 +42,32 @@ Deno.serve(async (req) => {
 
     const authUser = await getAuthUser(req).catch(() => null);
 
-    const { data: qr } = await supabase
-      .from('qr_codes')
-      .select('id, status, short_code')
-      .eq('short_code', shortCode)
-      .eq('mode', 'dynamic')
-      .maybeSingle();
+    let qrId: string | null = null;
+    if (qrCode) {
+      const { data: qr } = await supabase
+        .from('qr_codes')
+        .select('id, status, short_code')
+        .eq('short_code', qrCode)
+        .eq('mode', 'dynamic')
+        .maybeSingle();
+      qrId = (qr as { id?: string } | null)?.id ?? null;
+    }
 
-    const qrId = (qr as { id?: string } | null)?.id ?? null;
+    let linkId: string | null = null;
+    if (!qrId && linkSlug) {
+      const { data: link } = await supabase
+        .from('short_links')
+        .select('id, slug')
+        .eq('slug', linkSlug)
+        .maybeSingle();
+      linkId = (link as { id?: string } | null)?.id ?? null;
+    }
+
+    const reportToken = qrCode || linkSlug;
 
     const { error: insertError } = await supabase.from('abuse_reports').insert({
       qr_id: qrId,
-      short_code: shortCode,
+      short_code: reportToken,
       reporter_id: authUser?.id ?? null,
       reporter_email: authUser?.email ?? null,
       reason,
@@ -63,27 +79,46 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'report_failed' }, 500);
     }
 
-    // Auto-disable a code once open reports reach the configured threshold.
-    if (qrId) {
+    // Auto-disable a code or short link once open reports reach the configured threshold.
+    if (qrId || linkId) {
       const { data: settings } = await supabase
         .from('platform_settings')
         .select('abuse_auto_block_threshold')
         .eq('id', 1)
         .maybeSingle();
       const threshold = Math.max(1, Number(settings?.abuse_auto_block_threshold ?? 3) || 3);
-      const { count } = await supabase
-        .from('abuse_reports')
-        .select('id', { count: 'exact', head: true })
-        .eq('qr_id', qrId)
-        .eq('status', 'open');
 
-      if ((count ?? 0) >= threshold) {
-        const { error: disableError } = await supabase
-          .from('qr_codes')
-          .update({ status: 'disabled' })
-          .eq('id', qrId)
-          .neq('status', 'disabled');
-        if (disableError) console.error('auto-disable error', disableError.message);
+      if (qrId) {
+        const { count } = await supabase
+          .from('abuse_reports')
+          .select('id', { count: 'exact', head: true })
+          .eq('qr_id', qrId)
+          .eq('status', 'open');
+
+        if ((count ?? 0) >= threshold) {
+          const { error: disableError } = await supabase
+            .from('qr_codes')
+            .update({ status: 'disabled' })
+            .eq('id', qrId)
+            .neq('status', 'disabled');
+          if (disableError) console.error('auto-disable error', disableError.message);
+        }
+      } else if (linkId) {
+        const { count } = await supabase
+          .from('abuse_reports')
+          .select('id', { count: 'exact', head: true })
+          .eq('short_code', linkSlug)
+          .is('qr_id', null)
+          .eq('status', 'open');
+
+        if ((count ?? 0) >= threshold) {
+          const { error: disableError } = await supabase
+            .from('short_links')
+            .update({ status: 'disabled' })
+            .eq('id', linkId)
+            .neq('status', 'disabled');
+          if (disableError) console.error('auto-disable short link error', disableError.message);
+        }
       }
     }
 

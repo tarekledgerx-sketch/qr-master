@@ -1,4 +1,4 @@
-import { evaluateRedirect, isValidShortCode, sanitizeRedirectTarget, type RedirectRecord, type RedirectStatus } from '../_shared/redirect.ts';
+import { evaluateRedirect, isValidLinkSlug, isValidShortCode, sanitizeRedirectTarget, type RedirectRecord, type RedirectStatus } from '../_shared/redirect.ts';
 import { escapeHtml, htmlResponse, jsonResponse, clientIp, sha256Hex, corsHeaders } from '../_shared/http.ts';
 import { env, serviceClient } from '../_shared/supabase.ts';
 import { classifyUserAgent, referrerHost } from '../_shared/user-agent.ts';
@@ -12,7 +12,7 @@ const STATUS_COPY: Record<PageStatus, { title: string; body: string; tone: strin
     tone: '#2563eb',
   },
   not_found: {
-    title: 'QR code not found',
+    title: 'Link not found',
     body: 'This short link does not exist or is no longer available.',
     tone: '#64748b',
   },
@@ -163,7 +163,9 @@ Deno.serve(async (req) => {
     return htmlResponse(renderPage('maintenance', '', appUrl), 503, { 'Retry-After': '120' });
   }
 
-  const code = extractCode(req);
+  const requested = extractCode(req);
+  const qrCode = isValidShortCode(requested) ? requested : '';
+  const linkSlug = isValidLinkSlug(requested.toLowerCase()) ? requested.toLowerCase() : '';
 
   if (!(await checkRateLimit(req, platform.rateLimit))) {
     if (json) return jsonResponse({ status: 'rate_limited' }, 429);
@@ -172,68 +174,108 @@ Deno.serve(async (req) => {
     });
   }
 
-  if (!isValidShortCode(code)) {
+  if (!qrCode && !linkSlug) {
     if (json) return jsonResponse({ status: 'not_found' }, 404);
     return htmlResponse(renderPage('not_found', '', appUrl), 404);
   }
 
   try {
     const supabase = serviceClient();
-    const { data, error } = await supabase
-      .from('qr_codes')
-      .select('id, payload, mode, status, archived, starts_at, expires_at, short_code')
-      .eq('short_code', code)
-      .eq('mode', 'dynamic')
-      .maybeSingle();
+    type QrRow = {
+      id: string;
+      payload: string;
+      mode: string;
+      status: string;
+      archived: boolean;
+      starts_at: string | null;
+      expires_at: string | null;
+      short_code: string | null;
+    };
+    type LinkRow = {
+      slug: string;
+      destination: string;
+      status: string;
+    };
 
-    if (error) {
-      console.error('redirect lookup error', error.message);
-      if (json) return jsonResponse({ status: 'error' }, 500);
-      return htmlResponse(renderPage('blocked', code, appUrl), 500);
+    let qrRow: QrRow | null = null;
+    let linkRow: LinkRow | null = null;
+
+    if (qrCode) {
+      const { data, error } = await supabase
+        .from('qr_codes')
+        .select('id, payload, mode, status, archived, starts_at, expires_at, short_code')
+        .eq('short_code', qrCode)
+        .eq('mode', 'dynamic')
+        .maybeSingle();
+
+      if (error) {
+        console.error('redirect lookup error', error.message);
+        if (json) return jsonResponse({ status: 'error' }, 500);
+        return htmlResponse(renderPage('blocked', requested, appUrl), 500);
+      }
+      qrRow = data as QrRow | null;
     }
 
-    const row = data as
-      | {
-          id: string;
-          payload: string;
-          mode: string;
-          status: string;
-          archived: boolean;
-          starts_at: string | null;
-          expires_at: string | null;
-          short_code: string | null;
-        }
-      | null;
+    // Custom short links share the /r/<token> namespace with dynamic QR codes.
+    // QR codes are matched case-sensitively first; aliases are lower-case.
+    if (!qrRow && linkSlug) {
+      const { data, error } = await supabase
+        .from('short_links')
+        .select('slug, destination, status')
+        .eq('slug', linkSlug)
+        .maybeSingle();
 
-    const record: RedirectRecord | null = row
+      if (error) {
+        console.error('short link lookup error', error.message);
+        if (json) return jsonResponse({ status: 'error' }, 500);
+        return htmlResponse(renderPage('blocked', linkSlug, appUrl), 500);
+      }
+      linkRow = data as LinkRow | null;
+    }
+
+    const record: RedirectRecord | null = qrRow
       ? {
-          payload: row.payload,
-          mode: row.mode,
-          status: row.status,
-          archived: Boolean(row.archived),
-          startsAt: row.starts_at,
-          expiresAt: row.expires_at,
-          shortCode: row.short_code,
+          payload: qrRow.payload,
+          mode: qrRow.mode,
+          status: qrRow.status,
+          archived: Boolean(qrRow.archived),
+          startsAt: qrRow.starts_at,
+          expiresAt: qrRow.expires_at,
+          shortCode: qrRow.short_code,
         }
-      : null;
+      : linkRow
+        ? {
+            payload: linkRow.destination,
+            mode: 'dynamic',
+            status: linkRow.status,
+            archived: false,
+            startsAt: null,
+            expiresAt: null,
+            shortCode: linkRow.slug,
+          }
+        : null;
 
+    const shownCode = qrRow?.short_code ?? linkRow?.slug ?? requested;
     const evaluation = evaluateRedirect(record, new Date());
 
-    if (evaluation.status === 'ok' && evaluation.destination && row) {
-      // Record a privacy-preserving scan event (coarse categories only).
-      const ua = classifyUserAgent(req.headers.get('user-agent'));
-      const { country, region } = countryFromHeaders(req);
-      const referrer = referrerHost(req.headers.get('referer'));
-      const { error: scanError } = await supabase.from('qr_scans').insert({
-        qr_id: row.id,
-        device: ua.device,
-        browser: ua.browser,
-        os: ua.os,
-        country,
-        region,
-        referrer,
-      });
-      if (scanError) console.error('scan insert error', scanError.message);
+    if (evaluation.status === 'ok' && evaluation.destination) {
+      // Record a privacy-preserving scan event for dynamic QR codes only
+      // (coarse categories only). Custom short links do not track clicks.
+      if (qrRow) {
+        const ua = classifyUserAgent(req.headers.get('user-agent'));
+        const { country, region } = countryFromHeaders(req);
+        const referrer = referrerHost(req.headers.get('referer'));
+        const { error: scanError } = await supabase.from('qr_scans').insert({
+          qr_id: qrRow.id,
+          device: ua.device,
+          browser: ua.browser,
+          os: ua.os,
+          country,
+          region,
+          referrer,
+        });
+        if (scanError) console.error('scan insert error', scanError.message);
+      }
 
       if (json) {
         return jsonResponse({ status: 'ok', destination: evaluation.destination }, 200);
@@ -242,7 +284,7 @@ Deno.serve(async (req) => {
       // Re-validate right before issuing the redirect (defence in depth).
       const safe = sanitizeRedirectTarget(evaluation.destination);
       if (!safe) {
-        return htmlResponse(renderPage('blocked', code, appUrl), 410);
+        return htmlResponse(renderPage('blocked', shownCode, appUrl), 410);
       }
       return new Response(null, {
         status: 302,
@@ -259,10 +301,10 @@ Deno.serve(async (req) => {
     if (json) {
       return jsonResponse({ status: failureStatus }, evaluation.status === 'ok' ? 410 : evaluation.httpStatus);
     }
-    return htmlResponse(renderPage(failureStatus, code, appUrl), evaluation.status === 'ok' ? 410 : evaluation.httpStatus);
+    return htmlResponse(renderPage(failureStatus, shownCode, appUrl), evaluation.status === 'ok' ? 410 : evaluation.httpStatus);
   } catch (error) {
     console.error('redirect function failure', error instanceof Error ? error.message : String(error));
     if (json) return jsonResponse({ status: 'error' }, 500);
-    return htmlResponse(renderPage('blocked', code, appUrl), 500);
+    return htmlResponse(renderPage('blocked', linkSlug || qrCode, appUrl), 500);
   }
 });

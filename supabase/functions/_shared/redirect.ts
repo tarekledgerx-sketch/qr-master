@@ -165,3 +165,15 @@ export function evaluateRedirect(record: RedirectRecord | null | undefined, now:
 export function isValidShortCode(code: unknown): code is string {
   return typeof code === 'string' && /^[A-Za-z0-9]{6,16}$/.test(code);
 }
+
+/**
+ * Validates custom short-link aliases accepted in URLs: lower-case words or
+ * phrases made of Unicode letters/digits joined by single hyphens (2-40 chars).
+ */
+export function isValidLinkSlug(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  if (value !== value.toLowerCase()) return false;
+  const length = Array.from(value).length;
+  if (length < 2 || length > 40) return false;
+  return /^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u.test(value);
+}

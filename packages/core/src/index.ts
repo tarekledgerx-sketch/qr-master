@@ -2,6 +2,7 @@ export * from './qr/payloads';
 export * from './qr/design';
 export * from './qr/url-safety';
 export * from './qr/short-code';
+export * from './links';
 export * from './plans';
 export * from './branding';
 export * from './analytics';
