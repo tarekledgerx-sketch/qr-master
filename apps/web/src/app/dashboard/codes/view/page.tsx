@@ -21,6 +21,7 @@ import {
   Play,
   QrCode,
   Save,
+  Share2,
   Star,
   Trash2,
   TrendingUp,
@@ -63,6 +64,7 @@ import { shortLinkFor as shortLinkForCode } from '@/lib/config';
 import { useDashboard } from '@/lib/dashboard-context';
 import { deleteCodes, updateCode } from '@/lib/data';
 import { useI18n } from '@/lib/i18n';
+import { shareQrFromSvg } from '@/lib/share';
 import { useQueryParam } from '@/lib/use-query';
 
 function toLocalInput(iso: string | null): string {
@@ -290,6 +292,34 @@ export default function CodeDetailPage() {
     }
   };
 
+  const doShare = async () => {
+    setExporting('share');
+    try {
+      const { renderQrSvg } = await import('@qrmaster/qr-engine');
+      const base = sanitizeFilename(code.name || 'qr-code');
+      const savedDesign = applyPlanToDesign(design ?? code.design, limits);
+      const rendered = renderQrSvg(payload, savedDesign);
+      const outcome = await shareQrFromSvg(rendered.svg, rendered.width, rendered.height, {
+        filename: `${base}.png`,
+        title: code.name || t('app.name'),
+        ...(isDynamic && shortLink ? { text: shortLink } : {}),
+      });
+      if (outcome === 'shared') {
+        toast({ title: t('share.qr.shared'), variant: 'success' });
+      } else if (outcome === 'downloaded') {
+        toast({
+          title: t('share.qr.fallbackTitle'),
+          description: t('share.qr.fallbackHint'),
+          variant: 'default',
+        });
+      }
+    } catch {
+      toast({ title: t('error.generic'), variant: 'error' });
+    } finally {
+      setExporting(null);
+    }
+  };
+
   const now = new Date();
   const weekScans = codeScans.filter((s) => now.getTime() - new Date(s.scannedAt).getTime() <= 7 * 86400000).length;
   const series = buildScanSeries(codeScans, new Date(now.getTime() - 13 * 86400000), now);
@@ -396,6 +426,9 @@ export default function CodeDetailPage() {
                   {exporting === 'pdf' ? <Loader2 className="size-3.5 animate-spin" /> : pdfLocked ? <Lock className="size-3.5 text-amber-500" /> : <FileText className="size-3.5" />} PDF
                 </Button>
               </div>
+              <Button variant="default" size="sm" className="w-full" onClick={() => void doShare()} disabled={exporting !== null}>
+                {exporting === 'share' ? <Loader2 className="size-3.5 animate-spin" /> : <Share2 className="size-3.5" />} {t('gen.export.share')}
+              </Button>
               {pdfLocked ? (
                 <p className="text-[11px] text-muted-foreground">
                   {t('gen.export.planLocked')} ·{' '}

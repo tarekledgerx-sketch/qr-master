@@ -45,6 +45,7 @@ import {
 } from '@qrmaster/validation';
 import { downloadBlob, downloadText, sanitizeFilename, svgToPngBlob } from '@qrmaster/qr-engine/raster';
 import { exportQrPdf } from '@qrmaster/qr-engine/pdf';
+import { shareQrFromSvg } from '@/lib/share';
 import type { MessageKey } from '@qrmaster/core';
 import { QR_CONTENT_TYPES } from '@qrmaster/types';
 import type { PlanId, PlanLimits, QrCodeRecord, QrContentType, QrDesign, QrMode } from '@qrmaster/types';
@@ -138,7 +139,7 @@ export function Generator({ initialType, initialMode, onSaved, planId: planIdPro
   const [shortCode, setShortCode] = React.useState('PREVIEW');
   const [planId, setPlanId] = React.useState<PlanId>(planIdProp ?? 'free');
   const [saving, setSaving] = React.useState(false);
-  const [exporting, setExporting] = React.useState<'png' | 'svg' | 'pdf' | null>(null);
+  const [exporting, setExporting] = React.useState<'png' | 'svg' | 'pdf' | 'share' | null>(null);
   const [saveError, setSaveError] = React.useState<string | null>(null);
   const [lastSaved, setLastSaved] = React.useState<QrCodeRecord | null>(null);
 
@@ -274,6 +275,32 @@ export function Generator({ initialType, initialMode, onSaved, planId: planIdPro
     } catch (error) {
       const key = error instanceof Error && /^[a-z]+\.[a-zA-Z.]+$/.test(error.message) ? error.message : 'error.generic';
       toast({ title: t(key as MessageKey), variant: 'error' });
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const doShare = async () => {
+    if (!ensureValid() || !rendered) return;
+    setExporting('share');
+    try {
+      const base = sanitizeFilename(name || (isDynamic ? 'dynamic-qr' : `${type}-qr`));
+      const outcome = await shareQrFromSvg(rendered.svg, rendered.width, rendered.height, {
+        filename: `${base}.png`,
+        title: name.trim() || t('app.name'),
+        ...(isDynamic && dynamicShortLink ? { text: dynamicShortLink } : {}),
+      });
+      if (outcome === 'shared') {
+        toast({ title: t('share.qr.shared'), variant: 'success' });
+      } else if (outcome === 'downloaded') {
+        toast({
+          title: t('share.qr.fallbackTitle'),
+          description: t('share.qr.fallbackHint'),
+          variant: 'default',
+        });
+      }
+    } catch {
+      toast({ title: t('error.generic'), variant: 'error' });
     } finally {
       setExporting(null);
     }
@@ -666,7 +693,7 @@ export function Generator({ initialType, initialMode, onSaved, planId: planIdPro
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {t('gen.export')}
               </p>
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 <ExportButton
                   icon={exporting === 'png' ? Loader2 : ImageIcon}
                   label={t('gen.export.png')}
@@ -688,6 +715,13 @@ export function Generator({ initialType, initialMode, onSaved, planId: planIdPro
                   disabled={!rendered || exporting !== null}
                   spinning={exporting === 'pdf'}
                   locked={pdfLocked}
+                />
+                <ExportButton
+                  icon={exporting === 'share' ? Loader2 : Share2}
+                  label={t('gen.export.share')}
+                  onClick={() => void doShare()}
+                  disabled={!rendered || exporting !== null}
+                  spinning={exporting === 'share'}
                 />
               </div>
               {pdfLocked ? (
