@@ -32,6 +32,7 @@ import {
   Skeleton,
   useToast,
 } from '@qrmaster/ui';
+import { copyAliasAsLink, copyPlainText } from '@/lib/clipboard';
 import { isSupabaseConfigured, shortLinkFor as shortLinkForSlug } from '@/lib/config';
 import { useDashboard } from '@/lib/dashboard-context';
 import { deleteShortLink, fetchShortLinks, insertShortLink, updateShortLink } from '@/lib/data';
@@ -114,7 +115,7 @@ export default function ShortLinksPage() {
       setTouched(false);
       toast({
         title: t('links.created'),
-        description: shortLinkForSlug(created.slug),
+        description: t('links.createdHint', { alias: created.slug }),
         variant: 'success',
       });
     } catch (error) {
@@ -172,10 +173,20 @@ export default function ShortLinksPage() {
     }
   };
 
-  const copyLink = async (link: ShortLink) => {
+  const copyAlias = async (link: ShortLink) => {
     try {
-      await navigator.clipboard.writeText(shortLinkForSlug(link.slug));
-      toast({ title: t('common.copied'), variant: 'success' });
+      // Visible/copied text is the alias; the real short URL stays behind it.
+      await copyAliasAsLink(link.slug, shortLinkForSlug(link.slug));
+      toast({ title: t('links.copiedAlias'), description: link.slug, variant: 'success' });
+    } catch {
+      toast({ title: t('error.generic'), variant: 'error' });
+    }
+  };
+
+  const copyFullLink = async (link: ShortLink) => {
+    try {
+      await copyPlainText(shortLinkForSlug(link.slug));
+      toast({ title: t('links.copiedFull'), description: link.slug, variant: 'success' });
     } catch {
       toast({ title: t('error.generic'), variant: 'error' });
     }
@@ -244,11 +255,12 @@ export default function ShortLinksPage() {
                         href={full}
                         target="_blank"
                         rel="noopener noreferrer"
-                        dir="ltr"
-                        className="inline-flex max-w-full items-center gap-1.5 break-all text-start font-mono text-sm font-semibold text-primary hover:underline"
+                        dir="auto"
+                        title={full}
+                        className="inline-flex max-w-full items-center gap-1.5 break-all text-start font-mono text-base font-bold text-primary hover:underline"
                       >
-                        <span className="break-all">{full}</span>
-                        <ExternalLink className="size-3.5 shrink-0" />
+                        <span className="break-all">{link.slug}</span>
+                        <ExternalLink className="size-4 shrink-0" />
                       </a>
                       <p className="break-all text-xs text-muted-foreground">
                         <span className="font-semibold">{t('links.destination')}:</span>{' '}
@@ -260,9 +272,12 @@ export default function ShortLinksPage() {
                         {t('links.createdAt')} {formatDate(link.createdAt)}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <Button variant="outline" size="sm" onClick={() => void copyLink(link)}>
-                        <Copy className="size-3.5" /> {t('common.copy')}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button variant="outline" size="sm" onClick={() => void copyAlias(link)}>
+                        <Copy className="size-3.5" /> {t('links.copyAlias')}
+                      </Button>
+                      <Button variant="outline" size="sm" onClick={() => void copyFullLink(link)}>
+                        <Link2 className="size-3.5" /> {t('links.copyFull')}
                       </Button>
                       <Button
                         variant="ghost"
@@ -332,9 +347,10 @@ export default function ShortLinksPage() {
               <p className="mb-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 {t('links.preview')}
               </p>
-              <p dir="ltr" className="break-all font-mono text-[11px] text-foreground/80">
-                {shortLinkForSlug(aliasPreview)}
+              <p dir="auto" className="break-all font-mono text-base font-bold text-foreground">
+                {aliasPreview}
               </p>
+              <p className="mt-1 text-[11px] text-muted-foreground">{t('links.previewHint')}</p>
             </div>
             <Field label={t('links.label')} htmlFor="link-label" optional={t('common.optional')}>
               <Input
@@ -362,8 +378,8 @@ export default function ShortLinksPage() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{t('links.editTitle')}</DialogTitle>
-            <DialogDescription dir="ltr" className="break-all font-mono text-xs">
-              {editing ? shortLinkForSlug(editing.slug) : ''}
+            <DialogDescription dir="auto" className="break-all font-mono text-sm font-semibold">
+              {editing ? editing.slug : ''}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">

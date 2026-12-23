@@ -28,6 +28,27 @@ export function normalizeLinkAlias(input: string): string {
     .replace(/-+$/g, '');
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Clipboard payload for copying an alias "as a link": the alias is the visible
+ * text, while the real short URL is attached behind it as a hyperlink. Plain
+ * text targets receive the alias itself.
+ */
+export function buildAliasClipboard(alias: string, url: string): { plain: string; html: string } {
+  return {
+    plain: alias,
+    html: `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(alias)}</a>`,
+  };
+}
+
 /** Validates a stored/requested alias: lowercase, 2-40 chars, letters/digits/hyphens. */
 export function isValidLinkSlug(value: unknown): value is string {
   if (typeof value !== 'string') return false;
